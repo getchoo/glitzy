@@ -1,5 +1,9 @@
 # glitzy
 
+> **adjective**
+>
+> *1. attractive in a showy and often superficial way*
+
 [Nixpkgs](https://github.com/NixOS/nixpkgs) wrapper that adds `x86-64-v3` and `-O3` optimizations by default across all packages, and LTO from the earliest point in the bootstrap
 
 ## Usage
@@ -16,4 +20,4 @@ in
 
 ## Special Thanks
 
-- @RossComputerGuy in https://github.com/NixOS/nixpkgs/pull/399656 for helping me figure out the `--plugin` issue in `bintools`
+- [@RossComputerGuy](https://github.com/RossComputerGuy) in https://github.com/NixOS/nixpkgs/pull/399656 for helping me figure out the `--plugin` issue in `bintools`
