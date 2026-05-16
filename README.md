@@ -1,0 +1,19 @@
+# glitzy
+
+[Nixpkgs](https://github.com/NixOS/nixpkgs) wrapper that adds `x86-64-v3` and `-O3` optimizations by default across all packages, and LTO from the earliest point in the bootstrap
+
+## Usage
+
+`glitzy` can be imported similar to Nixpkgs itself. The overlays and configuration changes will be automatically applied
+
+```nix
+let
+  glitzy = fetchTarball "https://github.com/getchoo/glitzy/archive/refs/main.tar.gz";
+in
+
+(import glitzy { }).hello
+```
+
+## Special Thanks
+
+- @RossComputerGuy in https://github.com/NixOS/nixpkgs/pull/399656 for helping me figure out the `--plugin` issue in `bintools`
