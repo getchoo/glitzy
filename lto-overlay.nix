@@ -10,12 +10,24 @@ let
     let
       inherit (stdenvNoCC.hostPlatform) hasSharedLibraries;
       inherit (finalAttrs.passthru) cc isGNU targetPrefix;
+
+      ltoAlreadyApplied = prevAttrs.passthru.useLTO or false;
+
+      # LTO isn't available until we've bootstrapped up to Stage 4
+      isFromBootstrap =
+        pkg: pkg.passthru.isFromBootstrapFiles or pkg.passthru.isFromMinBootstrap or false;
+
+      # TODO: This should be used instead...but doesn't currently work :(
+      # isStage4 = !(isFromBootstrap stdenv.cc.bintools.bintools);
+      isStage4 = lib.hasSuffix "-patchelfed-ld-wrapper" finalAttrs.passthru.bintools.pname;
+
+      ccSupportsLTO = !(isFromBootstrap cc || isFromBootstrap cc.stdenv.cc.cc or { } || isStage4);
     in
 
     {
       installPhase =
         prevAttrs.installPhase or ""
-        + lib.optionalString hasSharedLibraries (
+        + lib.optionalString (hasSharedLibraries && ccSupportsLTO && !ltoAlreadyApplied) (
           ''
             echo " -flto=auto -fuse-linker-plugin" >> $out/nix-support/cc-cflags
           ''
@@ -33,29 +45,12 @@ let
         );
 
       passthru = prevAttrs.passthru or { } // {
-        useLTO = true;
+        useLTO = prevAttrs.passthru.useLTO or true;
       };
     }
   );
-
-  # LTO isn't available until we've bootstrapped up to Stage 4
-  isFromBootstrap =
-    pkg: pkg.passthru.isFromBootstrapFiles or pkg.passthru.isFromMinBootstrap or false;
-
-  # TODO: This should be used instead...but doesn't currently work :(
-  # isStage4 = !(isFromBootstrap stdenv.cc.bintools.bintools);
-  isStage4 = lib.hasSuffix "-patchelfed-ld-wrapper" stdenv.cc.bintools.pname;
-
-  ccSupportsLTO =
-    !(isFromBootstrap stdenv.cc.cc || isFromBootstrap stdenv.cc.cc.stdenv.cc.cc || isStage4);
-
-  ltoAlreadyApplied = stdenv.cc.passthru.useLTO or false;
 in
 
 {
-  stdenv =
-    if (stdenv.hasCC && ccSupportsLTO && !ltoAlreadyApplied) then
-      stdenv.override { cc = ltoCC; }
-    else
-      stdenv;
+  stdenv = if stdenv.hasCC then stdenv.override { cc = ltoCC; } else stdenv;
 }

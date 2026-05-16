@@ -1,24 +1,25 @@
 final: prev:
 
 let
+  inherit (final) lib;
   inherit (prev) stdenv;
 
   o3cc = stdenv.cc.overrideAttrs (prevAttrs: {
-    postFixup = prevAttrs.postFixup or "" + ''
-      substituteInPlace $out/nix-support/add-hardening.sh \
-        --replace-fail '-O2' '-O3'
-    '';
+    postFixup =
+      prevAttrs.postFixup or ""
+      + lib.optionalString (!(prevAttrs.passthru.useO3 or false)) ''
+        substituteInPlace $out/nix-support/add-hardening.sh \
+          --replace-fail '-O2' '-O3'
+      '';
 
     passthru = prevAttrs.passthru or { } // {
-      useO3 = true;
+      useO3 = prevAttrs.passthru.useO3 or true;
     };
   });
 
   o3Stdenv = stdenv.override { cc = o3cc; };
-
-  o3AlreadyApplied = stdenv.cc.passthru.useO3 or false;
 in
 
 {
-  stdenv = if (stdenv.hasCC && !o3AlreadyApplied) then o3Stdenv else stdenv;
+  stdenv = if stdenv.hasCC then o3Stdenv else stdenv;
 }
