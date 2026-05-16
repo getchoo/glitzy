@@ -1,0 +1,30 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  eval:
+    name: Evaluate Paths
+
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Install Nix
+        uses: NixOS/nix-installer-action@main
+
+      - name: Print Nix version
+        run: |
+          nix --version
+
+      - name: Evaluate basic attrpaths
+        run: |
+          for attr in "hello" "pkgsLLVM.hello"; do
+            nix eval --show-trace -f . "$attr"
+          done
