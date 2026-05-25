@@ -18,6 +18,8 @@ in
 (import glitzy { }).hello
 ```
 
+When encountering packages that fail to build with LTO, try adding `enableLTO = false` to its arguments. It is also recommended to open an issue here reporting it, or to make a PR yourself modifying `lto-fixes-overlay.nix`!
+
 ## Special Thanks
 
 - [@RossComputerGuy](https://github.com/RossComputerGuy) in https://github.com/NixOS/nixpkgs/pull/399656 for helping me figure out the `--plugin` issue in `bintools`

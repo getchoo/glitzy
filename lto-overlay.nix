@@ -1,56 +1,82 @@
 final: prev:
 
 let
-  inherit (prev) lib stdenv;
-  inherit (final) stdenvNoCC;
+  inherit (prev) stdenv;
+  inherit (final) lib stdenvNoCC substitute;
 
   ltoCC = stdenv.cc.overrideAttrs (
     finalAttrs: prevAttrs:
 
     let
-      inherit (stdenvNoCC.hostPlatform) hasSharedLibraries;
-      inherit (finalAttrs.passthru) cc isGNU targetPrefix;
+      inherit (finalAttrs.passthru)
+        cc
+        isGNU
+        targetPrefix
+        useLTO
+        ;
 
-      ltoAlreadyApplied = prevAttrs.passthru.useLTO or false;
+      ltoApplied = prevAttrs.passthru.ltoApplied or false;
 
-      # LTO isn't available until we've bootstrapped up to Stage 4
-      isFromBootstrap =
-        pkg: pkg.passthru.isFromBootstrapFiles or pkg.passthru.isFromMinBootstrap or false;
+      ccWrapperTarget = ''
+        source @out@/nix-support/add-hardening.sh
 
-      # TODO: This should be used instead...but doesn't currently work :(
-      # isStage4 = !(isFromBootstrap stdenv.cc.bintools.bintools);
-      isStage4 = lib.hasSuffix "-patchelfed-ld-wrapper" finalAttrs.passthru.bintools.pname;
+        # Add the flags for the C compiler proper.
+        extraAfter=(''${hardeningCFlagsAfter[@]+"''${hardeningCFlagsAfter[@]}"} $NIX_CFLAGS_COMPILE_@suffixSalt@)
+      '';
 
-      ccSupportsLTO = !(isFromBootstrap cc || isFromBootstrap cc.stdenv.cc.cc or { } || isStage4);
+      ccWrapperReplacement = ''
+        source @out@/nix-support/add-hardening.sh
+        source @out@/nix-support/add-lto.sh
+
+        # Add the flags for the C compiler proper.
+        extraAfter=(''${hardeningCFlagsAfter[@]+"''${hardeningCFlagsAfter[@]}"} ''${ltoCFlags[@]+"''${ltoCFlags[@]}"} $NIX_CFLAGS_COMPILE_@suffixSalt@)
+      '';
     in
 
     {
+      wrapper =
+        if (!ltoApplied && useLTO) then
+          substitute {
+            name = "cc-wrapper.sh";
+            src = prevAttrs.wrapper;
+            substitutions = [
+              "--replace-fail"
+              ccWrapperTarget
+              ccWrapperReplacement
+            ];
+          }
+        else
+          prevAttrs.wrapper;
+
       installPhase =
         prevAttrs.installPhase or ""
-        + lib.optionalString (hasSharedLibraries && ccSupportsLTO && !ltoAlreadyApplied) (
-          ''
-            echo " -flto=auto -fuse-linker-plugin" >> $out/nix-support/cc-cflags
-          ''
-          + lib.optionalString isGNU ''
-            # Wrap binaries that operate on LTO'd objects with their plugin
-            export plugin="''${cc}/libexec/gcc/${stdenvNoCC.targetPlatform.config}/${cc.version}/liblto_plugin.so"
-            for binary in ar nm ranlib; do
-              rm $out/bin/${targetPrefix}''${binary}
-              wrap ${targetPrefix}''${binary} ${./gnu-bintools-lto-wrapper.sh} ''${bintools}/bin/${targetPrefix}''${binary}
-            done
+        + lib.optionalString (!ltoApplied && useLTO && isGNU) ''
+          # Wrap binaries that operate on LTO'd objects with their plugin
+          export plugin="''${cc}/libexec/gcc/${stdenvNoCC.targetPlatform.config}/${cc.version}/liblto_plugin.so"
+          for binary in ar ld nm ranlib; do
+            rm $out/bin/${targetPrefix}''${binary}
+            wrap ${targetPrefix}''${binary} ${./scripts/bintools-gnu-lto-wrapper.sh} ''${bintools}/bin/${targetPrefix}''${binary}
+          done
+        '';
 
-            # But avoid double wrapping `ld`
-            echo " --plugin=$plugin" >> $out/nix-support/cc-ldflags
-          ''
-        );
+      postFixup =
+        prevAttrs.postFixup or ""
+        + lib.optionalString (!ltoApplied && useLTO) ''
+          substituteAll ${./scripts/cc-add-lto.sh} $out/nix-support/add-lto.sh
+        '';
 
       passthru = prevAttrs.passthru or { } // {
-        useLTO = prevAttrs.passthru.useLTO or true;
+        useLTO =
+          lib.elem "--enable-lto" cc.configureFlags or [ ]
+          && !(lib.hasSuffix "-patchelfed-ld-wrapper" finalAttrs.passthru.bintools.pname);
+        ltoApplied = prevAttrs.passthru.ltoApplied or useLTO;
       };
     }
   );
+
+  ltoStdenv = stdenv.override { cc = ltoCC; };
 in
 
 {
-  stdenv = if stdenv.hasCC then stdenv.override { cc = ltoCC; } else stdenv;
+  stdenv = if stdenv.hasCC then ltoStdenv else stdenv;
 }

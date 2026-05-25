@@ -7,6 +7,7 @@ let
   lib = import <nixpkgs/lib>;
   enableO3 = import ./o3-overlay.nix;
   enableLTO = import ./lto-overlay.nix;
+  ltoFixes = import ./lto-fixes-overlay.nix;
 in
 
 import nixpkgs (
@@ -15,6 +16,7 @@ import nixpkgs (
     overlays = [
       enableO3
       enableLTO
+      ltoFixes
     ]
     ++ args.overlays or [ ];
 
